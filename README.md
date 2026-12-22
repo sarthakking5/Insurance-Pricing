@@ -1,9 +1,33 @@
-# Insurance Pricing with Machine Learning
+<div align="center">
 
-An end-to-end machine learning solution that estimates the expected claims cost of a leased vehicle over its contract, as the basis for its monthly own-damage (casco) insurance premium.
+# 🚗 Insurance Pricing with Machine Learning
 
-I worked on this over six months in industry, covering data ingestion, feature engineering, modeling and reporting.
+**Estimating the expected claims cost of a leased vehicle over its contract,<br>as the basis for its monthly own-damage (casco) insurance premium.**
 
+<p>
+  <img alt="Python" src="https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="XGBoost" src="https://img.shields.io/badge/XGBoost-EC6B23?style=flat-square">
+  <img alt="Hyperopt" src="https://img.shields.io/badge/Hyperopt-4B8BBE?style=flat-square">
+  <img alt="MLflow" src="https://img.shields.io/badge/MLflow-0194E2?style=flat-square&logo=mlflow&logoColor=white">
+  <img alt="Databricks" src="https://img.shields.io/badge/Databricks-FF3621?style=flat-square&logo=databricks&logoColor=white">
+  <img alt="Azure Data Factory" src="https://img.shields.io/badge/Azure%20Data%20Factory-0078D4?style=flat-square">
+  <img alt="Snowflake" src="https://img.shields.io/badge/Snowflake-29B5E8?style=flat-square&logo=snowflake&logoColor=white">
+  <img alt="Power BI" src="https://img.shields.io/badge/Power%20BI-B8860B?style=flat-square">
+</p>
+
+[Problem](#the-problem) · [Approach](#approach) · [Data](#data-preparation) · [Features](#feature-engineering) · [Modeling](#modeling) · [Results](#results) · [Limitations](#limitations) · [Learnings](#what-i-learned)
+
+</div>
+
+---
+
+I worked on this end-to-end solution over six months in industry, covering data ingestion, feature engineering, modeling and reporting.
+
+| 💶 Severity MAE | 🔢 Frequency MAE | 📅 Combined cost price MAE |
+|:---:|:---:|:---:|
+| **€312.67** per incident | **0.972** incidents per contract | **about €25** per month |
+
+> [!NOTE]
 > This is a write-up only. The code and data are confidential, and identifying details have been left out.
 
 ## The problem
@@ -16,7 +40,11 @@ The existing pricing relied on approximations. It did not account for vehicle sp
 
 I split the expected cost into two parts and modeled each separately:
 
+<div align="center">
+
 **Contract cost price = average cost per incident (severity) × number of incidents (frequency)**
+
+</div>
 
 The two parts behave differently: severity is a continuous amount, while frequency is a count. Separate models allow a suitable objective and constraints for each, and show whether a contract is expensive because of costly incidents or frequent ones. Markups and margin are then added to the cost price to get the premium.
 
@@ -29,49 +57,59 @@ flowchart LR
     D --> F[Severity × frequency<br/>= cost price]
     E --> F
     F --> G[Markups and margin<br/>= premium]
+
+    classDef data fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef model fill:#ffedd5,stroke:#ea580c,color:#7c2d12
+    classDef price fill:#dcfce7,stroke:#16a34a,color:#14532d
+    class A,B,C data
+    class D,E model
+    class F,G price
 ```
 
 ## Data preparation
 
-**Ingestion and privacy.** I built Azure Data Factory pipelines to move data from Snowflake into Azure Data Lake. Personal and contract identifiers were removed or encrypted before analysis, and a daily deletion pipeline enforced the data retention period.
+### Ingestion and privacy
 
-**Cleaning.** The raw data had one row per incident, describing the vehicle, the contract and the costs. I standardized names, categories and data types, merged duplicate incidents and removed vehicles with unrealistic mileage.
+I built Azure Data Factory pipelines to move data from Snowflake into Azure Data Lake. Personal and contract identifiers were removed or encrypted before analysis, and a daily deletion pipeline enforced the data retention period.
 
-**Business validation.** I built a Power BI dashboard of the main KPIs and reviewed it with business stakeholders before modeling. Their feedback changed the training data in ways the raw tables could not have suggested:
+### Cleaning
+
+The raw data had one row per incident, describing the vehicle, the contract and the costs. I standardized names, categories and data types, merged duplicate incidents and removed vehicles with unrealistic mileage.
+
+### Business validation
+
+I built a Power BI dashboard of the main KPIs and reviewed it with business stakeholders before modeling. Their feedback changed the training data in ways the raw tables could not have suggested:
 
 - End-of-contract damages are only partly paid by insurance, so their cost was reduced accordingly.
 - Some charges contradicted the exemptions in the contract. These were data errors and were corrected.
 
-**Aggregation and missing values.** Incidents were aggregated to one row per contract, giving the two targets: average net damage and number of incidents. Missing vehicle weights and prices were filled with the average of vehicles with similar specifications.
+### Aggregation and missing values
 
-**Outliers.** Contracts with extreme claims were excluded from training so they would not distort the models. Their cost is still real, so it was spread across the remaining portfolio as a markup.
+Incidents were aggregated to one row per contract, giving the two targets: average net damage and number of incidents. Missing vehicle weights and prices were filled with the average of vehicles with similar specifications.
+
+### Outliers
+
+Contracts with extreme claims were excluded from training so they would not distort the models. Their cost is still real, so it was spread across the remaining portfolio as a markup.
 
 ## Feature engineering
 
 | Feature | Why it matters |
 |---|---|
-| Customer risk profile | Groups customers as low, medium, high or new, based on claims in their previous contracts |
-| Historical severity | Captures how costly a customer's earlier claims were |
-| Model lifecycle | Identifies the version of the vehicle model; repair costs depend on whether it is still in production |
-| Inflation | Averages consumer price inflation over the contract term, so that costs from different years are comparable |
-| Safety features | Records equipment such as parking sensors and 360° cameras |
-| Mileage × weight | Reflects that high mileage wears heavy and light vehicles differently |
+| **Customer risk profile** | Groups customers as low, medium, high or new, based on claims in their previous contracts |
+| **Historical severity** | Captures how costly a customer's earlier claims were |
+| **Model lifecycle** | Identifies the version of the vehicle model; repair costs depend on whether it is still in production |
+| **Inflation** | Averages consumer price inflation over the contract term, so that costs from different years are comparable |
+| **Safety features** | Records equipment such as parking sensors and 360° cameras |
+| **Mileage × weight** | Reflects that high mileage wears heavy and light vehicles differently |
 
 ## Modeling
 
-### Severity model
-
-- **Model:** XGBoost regressor
-- **Target:** average net damage per incident in a contract
-- **Important features:** fuel type, gearbox type, contract duration, model lifecycle, safety features, customer risk profile and inflation
-- **Constraint:** predicted severity cannot fall as inflation rises, which makes predictions for future contracts more robust
-
-### Frequency model
-
-- **Model:** XGBoost regressor with a Poisson objective, which suits count data
-- **Target:** number of incidents in a contract
-- **Important features:** customer risk profile, vehicle characteristics, safety features and contract duration
-- **Constraint:** predicted frequency cannot fall as the customer's risk level rises
+| | Severity model | Frequency model |
+|---|---|---|
+| **Predicts** | Average net damage per incident in a contract | Number of incidents in a contract |
+| **Model** | XGBoost regressor | XGBoost regressor with a Poisson objective, which suits count data |
+| **Important features** | Fuel type, gearbox type, contract duration, model lifecycle, safety features, customer risk profile, inflation | Customer risk profile, vehicle characteristics, safety features, contract duration |
+| **Constraint** | Cannot fall as inflation rises, which makes predictions for future contracts more robust | Cannot fall as the customer's risk level rises |
 
 I also tried zero-inflated and negative binomial models. They were less effective here because few of the available features were statistically significant.
 
@@ -101,10 +139,8 @@ Predictions for historical and new contracts were published in the Power BI dash
 
 ## What I learned
 
-- Talking to the business early paid off. The rule about shared end-of-contract costs directly changed the severity target.
-- Monotonic constraints are a simple way to build domain knowledge into a model and make its predictions easier to defend.
-- Outliers can be removed from training, but their cost still has to appear in the price.
+> [!TIP]
+> **Talk to the business early.** The rule about shared end-of-contract costs directly changed the severity target.
 
-## Tools
-
-Python, XGBoost, Hyperopt, MLflow, Azure Data Factory, Azure Data Lake, Azure Databricks, Snowflake, Power BI
+- **Monotonic constraints** are a simple way to build domain knowledge into a model and make its predictions easier to defend.
+- **Outliers** can be removed from training, but their cost still has to appear in the price.
