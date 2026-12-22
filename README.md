@@ -15,7 +15,7 @@
   <img alt="Power BI" src="https://img.shields.io/badge/Power%20BI-B8860B?style=flat-square">
 </p>
 
-[Problem](#the-problem) · [Approach](#approach) · [Data](#data-preparation) · [Features](#feature-engineering) · [Modeling](#modeling) · [Results](#results) · [Limitations](#limitations) · [Learnings](#what-i-learned)
+[Problem](#the-problem) · [Approach](#approach) · [Data](#data-preparation) · [Features](#feature-engineering) · [Modeling](#modeling) · [Results](#results) · [Limitations](#limitations) · [Next time](#what-id-do-differently) · [Learnings](#what-i-learned)
 
 </div>
 
@@ -109,7 +109,7 @@ Contracts with extreme claims were excluded from training so they would not dist
 | **Predicts** | Average net damage per incident in a contract | Number of incidents in a contract |
 | **Model** | XGBoost regressor | XGBoost regressor with a Poisson objective, which suits count data |
 | **Important features** | Fuel type, gearbox type, contract duration, model lifecycle, safety features, customer risk profile, inflation | Customer risk profile, vehicle characteristics, safety features, contract duration |
-| **Constraint** | Cannot fall as inflation rises, which makes predictions for future contracts more robust | Cannot fall as the customer's risk level rises |
+| **Constraint** | Cannot fall as inflation rises, intended to make predictions for future contracts more robust | Cannot fall as the customer's risk level rises |
 
 I also tried zero-inflated and negative binomial models. They were less effective here because few of the available features were statistically significant.
 
@@ -136,6 +136,14 @@ Predictions for historical and new contracts were published in the Power BI dash
 - **Few high-frequency contracts.** Contracts with more than five incidents were rare, so that range is hard to predict.
 - **Portfolio mix.** Many vehicles were company cars used for business travel, which limits what the data says about heavier commercial use.
 - **Source data quality.** Some source records were inaccurate and needed extra validation.
+
+## What I'd do differently
+
+- **Judge the models on total cost as well as MAE.** Claim costs are skewed, and MAE rewards predicting the typical claim rather than the average one, which can lead to underpricing. I would also compare total predicted cost with total actual cost, overall and by customer and vehicle segment.
+- **Report results against a baseline.** An MAE is hard to interpret on its own. Comparing it with the previous pricing and a simple portfolio average would show how much the models add.
+- **Try a Gamma objective for severity.** It suits positive, skewed amounts and cannot produce negative predictions, so there would be no need to set them to zero.
+- **Adjust claims for inflation before training.** Tree-based models cannot extrapolate beyond the inflation levels they have seen, even with a monotonic constraint. Converting past claims to current prices first would handle this more directly.
+- **Treat contract duration as exposure.** Modeling incidents per month on the road, rather than using duration as an ordinary feature, would make short and long contracts directly comparable.
 
 ## What I learned
 
